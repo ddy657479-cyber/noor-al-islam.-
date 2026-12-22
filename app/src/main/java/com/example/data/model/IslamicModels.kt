@@ -59,16 +59,37 @@ data class DuaItem(
     val source: String
 )
 
-enum class QuizCategory(val titleArabic: String) {
-    ALL("شامل"),
-    PROPHETS("الأنبياء"),
-    SAHABA("الصحابة"),
-    QURAN("القرآن الكريم")
+enum class HadithCategory(val titleArabic: String) {
+    FAITH("الإيمان والنية"),
+    PRAYER("الصلاة والذكر"),
+    MANNERS("الأخلاق والآداب"),
+    FAMILY("البر والصلة"),
+    KNOWLEDGE("العلم والقرآن"),
+    FASTING_CHARITY("الصيام والصدقة"),
+    REPENTANCE("التوبة والرقائق"),
+    TRUST("الأمانة والمعاملات")
 }
+
+data class HadithItem(
+    val id: String,
+    val category: HadithCategory,
+    val text: String,
+    val narrator: String,
+    val source: String,
+    val benefit: String
+)
+
+data class QuizDefinition(
+    val id: String,
+    val number: Int,
+    val title: String,
+    val subtitle: String,
+    val questions: List<QuizQuestion>
+)
 
 data class QuizQuestion(
     val id: String,
-    val category: QuizCategory,
+    val quizId: String,
     val question: String,
     val options: List<String>,
     val correctIndex: Int,
@@ -112,17 +133,11 @@ data class PrayerTimesResult(
     val qiblaDegrees: Double
 )
 
-data class ReciterProfile(
-    val id: String,
-    val nameArabic: String,
-    val style: String,
-    val speechRate: Float,
-    val pitch: Float
-)
-
 object FavoriteTypes {
     const val AYAH = "AYAH"
+    const val QURAN_PAGE = "QURAN_PAGE"
     const val DUA = "DUA"
     const val DHIKR = "DHIKR"
     const val STORY = "STORY"
+    const val HADITH = "HADITH"
 }

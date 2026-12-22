@@ -8,9 +8,11 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.content.MushafPagesData
 import com.example.data.content.PrayerCitiesData
 import com.example.data.content.QuranSurahsList
 import com.example.data.content.QuranVersesData
+import com.example.data.content.quiz.QuizCatalog
 import com.example.data.local.AppDatabase
 import com.example.data.local.FavoriteItemEntity
 import com.example.data.local.NoorRepository
@@ -23,6 +25,7 @@ import com.example.data.model.DailyAyah
 import com.example.data.model.DhikrCategory
 import com.example.data.model.FavoriteTypes
 import com.example.data.model.PrayerTimesResult
+import com.example.notifications.NoorNotificationScheduler
 import com.example.util.PrayerTimeCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,13 +40,15 @@ sealed interface AppScreen {
     data object History : AppScreen
     data object About : AppScreen
     data object QuranList : AppScreen
-    data class QuranReader(val surahNumber: Int) : AppScreen
-    data object AudioQuran : AppScreen
+    data class QuranReader(val surahNumber: Int = 1, val initialPage: Int = 0) : AppScreen
+    data object Hadiths : AppScreen
+    data object GlobalSearch : AppScreen
     data class Adhkar(val initialCategory: DhikrCategory) : AppScreen
     data object Tasbih : AppScreen
     data object PrayerTimes : AppScreen
     data object Duas : AppScreen
-    data object Quiz : AppScreen
+    data object QuizHub : AppScreen
+    data class QuizPlay(val quizId: String) : AppScreen
     data object Stories : AppScreen
     data object CardStudio : AppScreen
     data object Settings : AppScreen
@@ -52,7 +57,14 @@ sealed interface AppScreen {
 data class SettingsState(
     val isDarkTheme: Boolean = true,
     val quranFontSizeSp: Float = 24f,
-    val tajweedEnabled: Boolean = true
+    val tajweedEnabled: Boolean = true,
+    val prayerNotificationsEnabled: Boolean = false,
+    val morningAdhkarNotifEnabled: Boolean = false,
+    val eveningAdhkarNotifEnabled: Boolean = false,
+    val morningNotifHour: Int = 7,
+    val morningNotifMinute: Int = 0,
+    val eveningNotifHour: Int = 17,
+    val eveningNotifMinute: Int = 30
 )
 
 data class TasbihState(
@@ -78,11 +90,9 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         "اللهم صل وسلم على نبينا محمد"
     )
 
-    // Backstack navigation state (simple, clean, 100% type-safe with BackHandler support)
+    // Backstack navigation state
     private val _screenStack = MutableStateFlow<List<AppScreen>>(listOf(AppScreen.Home))
     val screenStack: StateFlow<List<AppScreen>> = _screenStack.asStateFlow()
-
-    val currentScreen: AppScreen get() = _screenStack.value.last()
 
     fun navigateTo(screen: AppScreen) {
         val current = _screenStack.value
@@ -121,12 +131,19 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     val readingLogs: StateFlow<List<ReadingLogEntity>> = repository.readingLogs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Settings
+    // Settings + offline notification state
     private val _settings = MutableStateFlow(
         SettingsState(
             isDarkTheme = prefs.isDarkTheme,
             quranFontSizeSp = prefs.quranFontSizeSp,
-            tajweedEnabled = prefs.tajweedEnabled
+            tajweedEnabled = prefs.tajweedEnabled,
+            prayerNotificationsEnabled = prefs.prayerNotificationsEnabled,
+            morningAdhkarNotifEnabled = prefs.morningAdhkarNotifEnabled,
+            eveningAdhkarNotifEnabled = prefs.eveningAdhkarNotifEnabled,
+            morningNotifHour = prefs.morningNotifHour,
+            morningNotifMinute = prefs.morningNotifMinute,
+            eveningNotifHour = prefs.eveningNotifHour,
+            eveningNotifMinute = prefs.eveningNotifMinute
         )
     )
     val settings: StateFlow<SettingsState> = _settings.asStateFlow()
@@ -147,13 +164,65 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         _settings.value = _settings.value.copy(tajweedEnabled = enabled)
     }
 
-    // Last read Quran position
+    fun setPrayerNotifications(enabled: Boolean) {
+        prefs.prayerNotificationsEnabled = enabled
+        _settings.value = _settings.value.copy(prayerNotificationsEnabled = enabled)
+        NoorNotificationScheduler.rescheduleAll(getApplication())
+    }
+
+    fun setMorningAdhkarNotification(enabled: Boolean) {
+        prefs.morningAdhkarNotifEnabled = enabled
+        _settings.value = _settings.value.copy(morningAdhkarNotifEnabled = enabled)
+        NoorNotificationScheduler.rescheduleAll(getApplication())
+    }
+
+    fun setEveningAdhkarNotification(enabled: Boolean) {
+        prefs.eveningAdhkarNotifEnabled = enabled
+        _settings.value = _settings.value.copy(eveningAdhkarNotifEnabled = enabled)
+        NoorNotificationScheduler.rescheduleAll(getApplication())
+    }
+
+    fun setMorningNotificationTime(hour: Int, minute: Int) {
+        prefs.morningNotifHour = hour
+        prefs.morningNotifMinute = minute
+        _settings.value = _settings.value.copy(morningNotifHour = hour, morningNotifMinute = minute)
+        NoorNotificationScheduler.rescheduleAll(getApplication())
+    }
+
+    fun setEveningNotificationTime(hour: Int, minute: Int) {
+        prefs.eveningNotifHour = hour
+        prefs.eveningNotifMinute = minute
+        _settings.value = _settings.value.copy(eveningNotifHour = hour, eveningNotifMinute = minute)
+        NoorNotificationScheduler.rescheduleAll(getApplication())
+    }
+
+    fun sendTestNotification() {
+        NoorNotificationScheduler.sendTestNotification(getApplication())
+    }
+
+    // Last read Quran position & Mushaf page (1..604)
     private val _lastReadPosition = MutableStateFlow(prefs.lastReadSurah to prefs.lastReadAyah)
     val lastReadPosition: StateFlow<Pair<Int, Int>> = _lastReadPosition.asStateFlow()
 
+    private val _lastReadPage = MutableStateFlow(prefs.lastReadPage)
+    val lastReadPage: StateFlow<Int> = _lastReadPage.asStateFlow()
+
+    fun recordReadingPage(page: Int) {
+        val safePage = page.coerceIn(1, MushafPagesData.TOTAL_PAGES)
+        if (_lastReadPage.value == safePage) return
+        val surah = MushafPagesData.getPrimarySurahForPage(safePage)
+        prefs.lastReadPage = safePage
+        prefs.lastReadSurah = surah.number
+        _lastReadPage.value = safePage
+        _lastReadPosition.value = surah.number to prefs.lastReadAyah
+    }
+
     fun recordReadingPosition(surahNumber: Int, ayahNumber: Int) {
         val surahName = QuranSurahsList.findByNumber(surahNumber).nameArabic
+        val mappedPage = MushafPagesData.estimatePageForAyah(surahNumber, ayahNumber)
         _lastReadPosition.value = surahNumber to ayahNumber
+        _lastReadPage.value = mappedPage
+        prefs.lastReadPage = mappedPage
         viewModelScope.launch {
             repository.saveReadingPosition(surahNumber, surahName, ayahNumber)
         }
@@ -171,14 +240,8 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         _dailyAyah.value = QuranVersesData.getDailyAyah(next)
     }
 
-    // Favorites actions
-    fun toggleFavorite(
-        id: String,
-        type: String,
-        title: String,
-        content: String,
-        subtitle: String
-    ) {
+    // Favorites
+    fun toggleFavorite(id: String, type: String, title: String, content: String, subtitle: String) {
         val isFav = favorites.value.any { it.id == id }
         viewModelScope.launch {
             repository.toggleFavorite(id, type, title, content, subtitle, isFav)
@@ -187,19 +250,11 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleDailyAyahFavorite(ayah: DailyAyah) {
         val id = "ayah_${ayah.surahNumber}_${ayah.ayahNumber}"
-        toggleFavorite(
-            id = id,
-            type = FavoriteTypes.AYAH,
-            title = "${ayah.surahName} - الآية ${ayah.ayahNumber}",
-            content = ayah.text,
-            subtitle = ayah.tafsir
-        )
+        toggleFavorite(id, FavoriteTypes.AYAH, "${ayah.surahName} - الآية ${ayah.ayahNumber}", ayah.text, ayah.tafsir)
     }
 
     fun removeFavorite(id: String) {
-        viewModelScope.launch {
-            repository.removeFavorite(id)
-        }
+        viewModelScope.launch { repository.removeFavorite(id) }
     }
 
     // Tasbih
@@ -266,22 +321,33 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.clearReadingLogs() }
     }
 
-    // Quiz XP & Levels
+    // Quiz XP, Levels & 20-Quiz Best Scores
     private val _totalXp = MutableStateFlow(prefs.totalQuizXp)
     val totalXp: StateFlow<Int> = _totalXp.asStateFlow()
 
+    private val _quizBestScores = MutableStateFlow(
+        QuizCatalog.allQuizzes.associate { it.id to prefs.getQuizBestScore(it.id) }
+    )
+    val quizBestScores: StateFlow<Map<String, Int>> = _quizBestScores.asStateFlow()
+
     fun getQuizLevel(xp: Int): Pair<Int, String> = when {
-        xp < 50 -> 1 to "طالب علم مبتدئ"
-        xp < 150 -> 2 to "قارئ مجتهد"
-        xp < 300 -> 3 to "حافظ متميز"
-        xp < 500 -> 4 to "باحث في السيرة"
-        else -> 5 to "عالم متألق"
+        xp < 100 -> 1 to "طالب علم مبتدئ"
+        xp < 300 -> 2 to "قارئ مجتهد"
+        xp < 600 -> 3 to "حافظ متميز"
+        xp < 1000 -> 4 to "باحث في السيرة"
+        xp < 1600 -> 5 to "فقيه واعد"
+        else -> 6 to "عالم متألق"
     }
 
-    fun recordQuizResult(categoryTitle: String, score: Int, total: Int) {
+    fun recordQuizResult(quizId: String, quizTitle: String, score: Int, total: Int) {
         val xpEarned = score * 15
+        prefs.saveQuizBestScore(quizId, score)
+        _quizBestScores.value = _quizBestScores.value.toMutableMap().apply {
+            val prev = this[quizId] ?: -1
+            if (score > prev) this[quizId] = score
+        }
         viewModelScope.launch {
-            repository.saveQuizScore(categoryTitle, score, total, xpEarned)
+            repository.saveQuizScore(quizTitle, score, total, xpEarned)
             _totalXp.value = prefs.totalQuizXp
         }
     }
@@ -302,12 +368,18 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         prefs.selectedCityId = city.id
         _selectedCity.value = city
         _prayerTimes.value = PrayerTimeCalculator.calculate(city, _calcMethodIndex.value)
+        if (_settings.value.prayerNotificationsEnabled) {
+            NoorNotificationScheduler.rescheduleAll(getApplication())
+        }
     }
 
     fun selectCalcMethod(index: Int) {
         prefs.calculationMethodIndex = index
         _calcMethodIndex.value = index
         _prayerTimes.value = PrayerTimeCalculator.calculate(_selectedCity.value, index)
+        if (_settings.value.prayerNotificationsEnabled) {
+            NoorNotificationScheduler.rescheduleAll(getApplication())
+        }
     }
 
     private fun vibrateLight(completedTarget: Boolean) {

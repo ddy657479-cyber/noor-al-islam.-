@@ -1,15 +1,22 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.app.TimePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,8 +46,12 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -53,6 +64,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +87,7 @@ import com.example.data.local.QuizScoreEntity
 import com.example.data.local.ReadingLogEntity
 import com.example.data.local.TasbihLogEntity
 import com.example.data.model.FavoriteTypes
+import com.example.notifications.NoorNotificationScheduler
 import com.example.ui.SettingsState
 import com.example.ui.components.GoldOrnamentalDivider
 import com.example.ui.components.LuxurySectionCard
@@ -141,17 +154,20 @@ fun FavoritesScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        TabHeader("المفضلة", "كل ما حفظته من الآيات والأدعية والأذكار والقصص")
+        TabHeader("المفضلة", "كل ما حفظته من الآيات والأحاديث والأدعية والأذكار والقصص")
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
                 null to "الكل",
+                FavoriteTypes.QURAN_PAGE to "صفحات",
                 FavoriteTypes.AYAH to "آيات",
+                FavoriteTypes.HADITH to "أحاديث",
                 FavoriteTypes.DUA to "أدعية",
                 FavoriteTypes.DHIKR to "أذكار",
                 FavoriteTypes.STORY to "قصص"
@@ -159,12 +175,11 @@ fun FavoritesScreen(
                 FilterChip(
                     selected = filter == type,
                     onClick = { filter = type },
-                    label = { Text(label, fontSize = 11.5.sp) },
+                    label = { Text(label, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = GoldPrimary,
                         selectedLabelColor = EmeraldDeep
-                    ),
-                    modifier = Modifier.weight(1f)
+                    )
                 )
             }
         }
@@ -498,10 +513,46 @@ fun SettingsScreen(
     onToggleTheme: (Boolean) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onToggleTajweed: (Boolean) -> Unit,
+    onTogglePrayerNotifications: (Boolean) -> Unit,
+    onToggleMorningNotif: (Boolean) -> Unit,
+    onToggleEveningNotif: (Boolean) -> Unit,
+    onMorningTimeChange: (Int, Int) -> Unit,
+    onEveningTimeChange: (Int, Int) -> Unit,
+    onTestNotification: () -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
+    val context = LocalContext.current
     val noor = LocalNoorColors.current
+
+    var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pendingNotifAction?.invoke()
+        } else {
+            Toast.makeText(context, "يرجى السماح بإذن الإشعارات لتفعيل التنبيهات المحلية", Toast.LENGTH_LONG).show()
+        }
+        pendingNotifAction = null
+    }
+
+    fun runWithNotificationPermission(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                action()
+            } else {
+                pendingNotifAction = action
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            action()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -510,7 +561,7 @@ fun SettingsScreen(
     ) {
         NoorSubScreenTopBar(
             title = "الإعدادات",
-            subtitle = "تخصيص المظهر والخط والتجويد",
+            subtitle = "المظهر والخط والتجويد والإشعارات المحلية",
             onBack = onBack
         )
 
@@ -531,7 +582,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                         Icon(Icons.Filled.DarkMode, contentDescription = null, tint = noor.goldBorder)
                         Column {
                             Text("الوضع الداكن الزمردي", style = MaterialTheme.typography.titleMedium)
@@ -555,7 +606,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                         Icon(Icons.Filled.ColorLens, contentDescription = null, tint = noor.goldBorder)
                         Column {
                             Text("تلوين أحكام التجويد", style = MaterialTheme.typography.titleMedium)
@@ -599,6 +650,151 @@ fun SettingsScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(14.dp)
                         )
+                    }
+                }
+            }
+
+            // Local Offline Notifications Section
+            Text(
+                text = "الإشعارات المحلية (أوفلاين)",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = noor.goldBorder,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+
+            LuxurySectionCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Prayer Times notifications
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = noor.goldBorder)
+                            Column {
+                                Text("تنبيهات مواقيت الصلاة", style = MaterialTheme.typography.titleSmall)
+                                Text("تعمل تلقائياً حسب المدينة المختارة دون إنترنت", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Switch(
+                            checked = settings.prayerNotificationsEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    runWithNotificationPermission {
+                                        onTogglePrayerNotifications(true)
+                                        Toast.makeText(context, "تم تفعيل تنبيهات مواقيت الصلاة", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    onTogglePrayerNotifications(false)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = GoldPrimary),
+                            modifier = Modifier.testTag("prayer_notif_switch")
+                        )
+                    }
+
+                    // Morning Adhkar notification + time picker
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, h, m -> onMorningTimeChange(h, m) },
+                                        settings.morningNotifHour,
+                                        settings.morningNotifMinute,
+                                        false
+                                    ).show()
+                                }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Text("تذكير أذكار الصباح", style = MaterialTheme.typography.titleSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.Schedule, contentDescription = null, tint = noor.goldBorder, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "الساعة ${NoorNotificationScheduler.formatTime24(settings.morningNotifHour, settings.morningNotifMinute)} (اضغط للتعديل)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = settings.morningAdhkarNotifEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) runWithNotificationPermission { onToggleMorningNotif(true) }
+                                else onToggleMorningNotif(false)
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = GoldPrimary),
+                            modifier = Modifier.testTag("morning_notif_switch")
+                        )
+                    }
+
+                    // Evening Adhkar notification + time picker
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, h, m -> onEveningTimeChange(h, m) },
+                                        settings.eveningNotifHour,
+                                        settings.eveningNotifMinute,
+                                        false
+                                    ).show()
+                                }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Text("تذكير أذكار المساء", style = MaterialTheme.typography.titleSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.Schedule, contentDescription = null, tint = noor.goldBorder, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "الساعة ${NoorNotificationScheduler.formatTime24(settings.eveningNotifHour, settings.eveningNotifMinute)} (اضغط للتعديل)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = settings.eveningAdhkarNotifEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) runWithNotificationPermission { onToggleEveningNotif(true) }
+                                else onToggleEveningNotif(false)
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = GoldPrimary),
+                            modifier = Modifier.testTag("evening_notif_switch")
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            runWithNotificationPermission {
+                                onTestNotification()
+                                Toast.makeText(context, "تم إرسال إشعار تجريبي", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldPrimary,
+                            contentColor = EmeraldDeep
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("test_notif_button")
+                    ) {
+                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("  إرسال إشعار تجريبي", fontWeight = FontWeight.Bold)
                     }
                 }
             }

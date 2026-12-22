@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,13 +34,14 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.WbSunny
@@ -64,11 +68,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.content.MushafPagesData
 import com.example.data.model.DailyAyah
 import com.example.data.model.DhikrCategory
 import com.example.ui.AppScreen
 import com.example.ui.components.EmeraldGoldFeatureCard
+import com.example.ui.components.GoldAmbientParticles
 import com.example.ui.components.GoldOrnamentalDivider
+import com.example.ui.components.bounceClickScale
+import com.example.ui.components.goldGlowBorder
+import com.example.ui.components.goldShimmer
+import com.example.ui.components.goldTitleBrush
+import com.example.ui.components.staggeredFadeSlideIn
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.CreamSoft
 import com.example.ui.theme.CreamWhite
@@ -109,6 +120,13 @@ fun HomeScreen(
                 }
             )
     ) {
+        // Low-power ambient twinkling golden stars & drifting dust
+        GoldAmbientParticles(
+            modifier = Modifier.fillMaxSize(),
+            isDark = noor.isDark,
+            particleCount = 20
+        )
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -144,7 +162,7 @@ fun HomeScreen(
                             )
                     )
 
-                    // Settings gear button at top right (RTL start side)
+                    // Settings gear button at top start (RTL right side)
                     IconButton(
                         onClick = { onNavigate(AppScreen.Settings) },
                         modifier = Modifier
@@ -170,6 +188,32 @@ fun HomeScreen(
                         }
                     }
 
+                    // Global Search button at top end (RTL left side)
+                    IconButton(
+                        onClick = { onNavigate(AppScreen.GlobalSearch) },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(8.dp)
+                            .testTag("home_search_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x55042C18))
+                                .border(1.2.dp, GoldBright, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = "البحث الشامل",
+                                tint = GoldBright,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
                     // Title + Subtitle + Ornamental Divider centered in emerald arch
                     Column(
                         modifier = Modifier
@@ -184,14 +228,15 @@ fun HomeScreen(
                                 fontFamily = AmiriFontFamily,
                                 fontSize = 48.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = GoldBright,
+                                brush = goldTitleBrush(isDark = true),
                                 shadow = Shadow(
                                     color = Color(0xCC000000),
                                     offset = Offset(0f, 4f),
                                     blurRadius = 14f
                                 )
                             ),
-                            maxLines = 1
+                            maxLines = 1,
+                            modifier = Modifier.goldShimmer(durationMs = 3000)
                         )
                         Text(
                             text = "رحلتك اليومية إلى الطمأنينة",
@@ -224,7 +269,17 @@ fun HomeScreen(
                         isFavorite = isDailyAyahFavorite,
                         onToggleFavorite = onToggleDailyFavorite,
                         onNextAyah = onNextDailyAyah,
-                        onOpenSurah = { onNavigate(AppScreen.QuranReader(dailyAyah.surahNumber)) },
+                        onOpenSurah = {
+                            onNavigate(
+                                AppScreen.QuranReader(
+                                    surahNumber = dailyAyah.surahNumber,
+                                    initialPage = MushafPagesData.estimatePageForAyah(
+                                        dailyAyah.surahNumber,
+                                        dailyAyah.ayahNumber
+                                    )
+                                )
+                            )
+                        },
                         modifier = Modifier
                             .padding(horizontal = 14.dp)
                             .offset(y = (-14).dp)
@@ -241,7 +296,10 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // Row 1
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.staggeredFadeSlideIn(index = 0)
+                    ) {
                         EmeraldGoldFeatureCard(
                             title = "القرآن الكريم",
                             subtitle = "قراءة - تفسير - حفظ",
@@ -251,17 +309,20 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                         EmeraldGoldFeatureCard(
-                            title = "استماع القرآن",
-                            subtitle = "بأصوات مميزة",
-                            icon = Icons.Filled.Headphones,
-                            onClick = { onNavigate(AppScreen.AudioQuran) },
-                            testTag = "card_audio_quran",
+                            title = "الأحاديث النبوية",
+                            subtitle = "أحاديث صحيحة بالتخريج",
+                            icon = Icons.Filled.FormatQuote,
+                            onClick = { onNavigate(AppScreen.Hadiths) },
+                            testTag = "card_hadiths",
                             modifier = Modifier.weight(1f)
                         )
                     }
 
                     // Row 2
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.staggeredFadeSlideIn(index = 1)
+                    ) {
                         EmeraldGoldFeatureCard(
                             title = "أذكار الصباح",
                             subtitle = "للبداية المباركة",
@@ -281,7 +342,10 @@ fun HomeScreen(
                     }
 
                     // Row 3
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.staggeredFadeSlideIn(index = 2)
+                    ) {
                         EmeraldGoldFeatureCard(
                             title = "المسبحة الإلكترونية",
                             subtitle = "اذكر واحسب",
@@ -301,7 +365,10 @@ fun HomeScreen(
                     }
 
                     // Row 4
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.staggeredFadeSlideIn(index = 3)
+                    ) {
                         EmeraldGoldFeatureCard(
                             title = "الأدعية",
                             subtitle = "لكل حال وحاجة",
@@ -312,19 +379,22 @@ fun HomeScreen(
                         )
                         EmeraldGoldFeatureCard(
                             title = "اختبر معلوماتك",
-                            subtitle = "مسابقات إسلامية",
+                            subtitle = "20 اختباراً • 200 سؤال",
                             icon = Icons.Filled.Quiz,
-                            onClick = { onNavigate(AppScreen.Quiz) },
+                            onClick = { onNavigate(AppScreen.QuizHub) },
                             testTag = "card_quiz",
                             modifier = Modifier.weight(1f)
                         )
                     }
 
                     // Row 5
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.staggeredFadeSlideIn(index = 4)
+                    ) {
                         EmeraldGoldFeatureCard(
                             title = "قصص الأنبياء",
-                            subtitle = "دروس وعبر",
+                            subtitle = "20 قصة نبي ودروس وعبر",
                             icon = Icons.Filled.AutoStories,
                             onClick = { onNavigate(AppScreen.Stories) },
                             testTag = "card_stories",
@@ -342,7 +412,10 @@ fun HomeScreen(
 
                     // Extra quick banner: Offline Islamic Card Designer (1K / 2K / 4K) + Sleep/After-prayer adhkar shortcut
                     Spacer(modifier = Modifier.height(2.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.staggeredFadeSlideIn(index = 5)
+                    ) {
                         EmeraldGoldFeatureCard(
                             title = "أذكار النوم",
                             subtitle = "لسكينة الليل",
@@ -383,6 +456,11 @@ private fun AyahOfTheDayCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 14.dp)
+                .goldGlowBorder(
+                    cornerRadius = 22.dp,
+                    glowAlpha = if (noor.isDark) 0.30f else 0.18f,
+                    glowStroke = 7.dp
+                )
                 .shadow(8.dp, cardShape)
                 .clip(cardShape)
                 .background(
@@ -393,6 +471,7 @@ private fun AyahOfTheDayCard(
                 .border(2.2.dp, GoldPrimary, cardShape)
                 .padding(3.dp)
                 .border(0.9.dp, GoldRich.copy(alpha = 0.55f), RoundedCornerShape(19.dp))
+                .bounceClickScale(0.985f, glowCornerRadius = 22.dp)
                 .clickable(onClick = onOpenSurah)
                 .testTag("daily_ayah_card")
                 .padding(start = 10.dp, end = 10.dp, top = 20.dp, bottom = 10.dp)
@@ -405,28 +484,38 @@ private fun AyahOfTheDayCard(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "﴿ ${dailyAyah.text} ﴾",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = AmiriFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp,
-                            lineHeight = 32.sp,
-                            color = ParchmentInk
-                        ),
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${dailyAyah.surahName} - الآية ${dailyAyah.ayahNumber}",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = ParchmentInk.copy(alpha = 0.8f),
-                            fontSize = 12.5.sp
-                        ),
-                        maxLines = 1
-                    )
+                    AnimatedContent(
+                        targetState = dailyAyah,
+                        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
+                        label = "daily_ayah_anim"
+                    ) { ayah ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "﴿ ${ayah.text} ﴾",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = AmiriFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 21.sp,
+                                    lineHeight = 32.sp,
+                                    color = ParchmentInk
+                                ),
+                                textAlign = TextAlign.Center,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "${ayah.surahName} - الآية ${ayah.ayahNumber}",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = ParchmentInk.copy(alpha = 0.8f),
+                                    fontSize = 12.5.sp
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -484,6 +573,8 @@ private fun AyahOfTheDayCard(
             shadowElevation = 4.dp,
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .clip(RoundedCornerShape(50))
+                .goldShimmer()
         ) {
             Text(
                 text = "آية اليوم",

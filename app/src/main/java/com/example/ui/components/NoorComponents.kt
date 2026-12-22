@@ -37,10 +37,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -123,6 +127,12 @@ fun EmeraldGoldFeatureCard(
         modifier = modifier
             .fillMaxWidth()
             .height(80.dp)
+            .goldGlowBorder(
+                cornerRadius = 18.dp,
+                glowAlpha = if (noor.isDark) 0.24f else 0.14f,
+                glowStroke = 5.dp
+            )
+            .bounceClickScale(0.965f, glowCornerRadius = 18.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -249,11 +259,11 @@ fun NoorSubScreenTopBar(
                 ) {
                     Text(
                         text = title,
-                        color = GoldBright,
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontFamily = AmiriFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
+                            fontSize = 22.sp,
+                            brush = goldTitleBrush(isDark = true)
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -342,6 +352,11 @@ fun NoorBottomBar(
         ) {
             tabs.forEachIndexed { index, tab ->
                 val isSelected = currentScreen == tab.screen
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.12f else 1f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                    label = "nav_icon_scale"
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -358,9 +373,10 @@ fun NoorBottomBar(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (isSelected) GoldPrimary.copy(alpha = 0.18f)
+                                    if (isSelected) GoldPrimary.copy(alpha = 0.22f)
                                     else Color.Transparent
                                 )
+                                .then(if (isSelected) Modifier.goldShimmer(durationMs = 2800) else Modifier)
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -368,7 +384,9 @@ fun NoorBottomBar(
                                 imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
                                 tint = if (isSelected) GoldBright else CreamSoft.copy(alpha = 0.72f),
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .scale(iconScale)
                             )
                         }
                         Spacer(modifier = Modifier.height(2.dp))

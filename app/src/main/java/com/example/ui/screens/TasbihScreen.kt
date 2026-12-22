@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -85,6 +87,20 @@ fun TasbihScreen(
         label = "tasbih_progress"
     )
     val isComplete = state.target > 0 && state.count >= state.target
+    val pulseScale = remember { Animatable(1f) }
+    val ringPulseScale = remember { Animatable(1f) }
+    LaunchedEffect(state.count) {
+        if (state.count > 0) {
+            pulseScale.snapTo(1.16f)
+            pulseScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 440f))
+        }
+    }
+    LaunchedEffect(state.count) {
+        if (state.count > 0) {
+            ringPulseScale.snapTo(0.955f)
+            ringPulseScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 360f))
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -203,6 +219,7 @@ fun TasbihScreen(
                 Box(
                     modifier = Modifier
                         .size(196.dp)
+                        .scale(ringPulseScale.value)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(listOf(EmeraldMid, EmeraldDeep))
@@ -218,7 +235,8 @@ fun TasbihScreen(
                                 fontSize = 58.sp,
                                 color = if (isComplete) SuccessGreen else GoldBright,
                                 fontWeight = FontWeight.Bold
-                            )
+                            ),
+                            modifier = Modifier.scale(pulseScale.value)
                         )
                         Text(
                             text = if (isComplete) "أحسنت • اكتمل الهدف" else "اضغط للتسبيح",

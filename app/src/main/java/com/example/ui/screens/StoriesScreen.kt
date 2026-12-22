@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +55,7 @@ import com.example.data.model.StoryCategory
 import com.example.data.model.StoryItem
 import com.example.ui.components.LuxurySectionCard
 import com.example.ui.components.NoorSubScreenTopBar
+import com.example.ui.components.bounceClickScale
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GoldBright
@@ -71,16 +79,29 @@ fun StoriesScreen(
 
     val noor = LocalNoorColors.current
 
-    if (activeStory != null) {
-        val story = activeStory!!
-        val favId = "story_${story.id}"
-        val isFav = favoriteIds.contains(favId)
+    AnimatedContent(
+        targetState = activeStory,
+        transitionSpec = {
+            if (targetState != null) {
+                (fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.94f)) togetherWith
+                    (fadeOut(tween(170)) + scaleOut(tween(170), targetScale = 1.03f))
+            } else {
+                (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 1.03f)) togetherWith
+                    (fadeOut(tween(170)) + scaleOut(tween(170), targetScale = 0.95f))
+            }
+        },
+        label = "story_shared_transition"
+    ) { storyOrNull ->
+        if (storyOrNull != null) {
+            val story = storyOrNull
+            val favId = "story_${story.id}"
+            val isFav = favoriteIds.contains(favId)
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
             NoorSubScreenTopBar(
                 title = story.title,
                 subtitle = "${story.category.titleArabic} • ${story.readTimeMinutes} دقائق قراءة",
@@ -155,13 +176,11 @@ fun StoriesScreen(
                     }
                 }
             }
-        }
-        return
-    }
+            }
+        } else {
+            val stories = remember(selectedCategory) { StoriesData.byCategory(selectedCategory) }
 
-    val stories = remember(selectedCategory) { StoriesData.byCategory(selectedCategory) }
-
-    Column(
+            Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -212,6 +231,7 @@ fun StoriesScreen(
             items(stories, key = { it.id }) { story ->
                 LuxurySectionCard(
                     modifier = Modifier
+                        .bounceClickScale(0.97f)
                         .clickable { activeStory = story }
                         .testTag("story_card_${story.id}")
                 ) {
@@ -257,6 +277,8 @@ fun StoriesScreen(
                     }
                 }
             }
+        }
+        }
         }
     }
 }
