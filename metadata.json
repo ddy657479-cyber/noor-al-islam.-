@@ -1,0 +1,6 @@
+{
+  "name": "نور الإسلام",
+  "description": "تطبيق إسلامي شامل يعمل أوفلاين: القرآن الكريم، الأذكار، المسبحة الإلكترونية، مواقيت الصلاة والقبلة، الأدعية، قصص الأنبياء، المسابقات الدينية، وتصميم بطاقات إسلامية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
